@@ -1,0 +1,1093 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Screenplay Editor</title>
+    <style>
+        :root {
+            /* Use pure white for the overall page and workspace backgrounds to match the clean look of Celtx. */
+            --bg-dark: #ffffff;
+            --bg-darker: #ffffff;
+            --toolbar-bg: #3a3a3a;
+            --paper-bg: #ffffff;
+            --text-white: #ffffff;
+            --text-dark: #000000;
+            --text-gray: #9b9b9b;
+            --border: #4a4a4a;
+            --accent: #5a9fd4;
+            --hover: #4a4a4a;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Courier New', Courier, monospace;
+            background: var(--bg-dark);
+            color: var(--text-white);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        /* Top Toolbar */
+        .top-toolbar {
+            background: var(--toolbar-bg);
+            padding: 0.75rem 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 1.5rem;
+            border-bottom: 1px solid var(--border);
+        }
+
+        .icon-btn {
+            background: none;
+            border: none;
+            color: var(--text-white);
+            cursor: pointer;
+            padding: 0.5rem;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.2s;
+        }
+
+        .icon-btn:hover {
+            background: var(--hover);
+        }
+
+        .icon-btn svg {
+            width: 20px;
+            height: 20px;
+        }
+
+        .format-dropdown {
+            position: relative;
+        }
+
+        .format-select {
+            /* Present the dropdown with a light background and dark text so options are visible against the white page. */
+            background: var(--bg-darker);
+            border: 1px solid var(--border);
+            color: var(--text-dark);
+            padding: 0.5rem 2.5rem 0.5rem 1rem;
+            border-radius: 4px;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            font-size: 0.9rem;
+            cursor: pointer;
+            min-width: 160px;
+            appearance: none;
+            /* Use a dark arrow icon so it remains visible on the light background. */
+            background-image: url("data:image/svg+xml,%3Csvg width='12' height='8' viewBox='0 0 12 8' fill='none' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M1 1L6 6L11 1' stroke='%23000' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E");
+            background-repeat: no-repeat;
+            background-position: right 0.75rem center;
+        }
+
+        .format-select:focus {
+            outline: 2px solid var(--accent);
+            outline-offset: 2px;
+        }
+
+        .text-format-btns {
+            display: flex;
+            gap: 0.25rem;
+            margin-left: auto;
+        }
+
+        .text-btn {
+            background: none;
+            border: 1px solid var(--border);
+            color: var(--text-white);
+            padding: 0.5rem 0.75rem;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 0.9rem;
+            transition: all 0.2s;
+            font-family: Georgia, serif;
+        }
+
+        .text-btn:first-child {
+            border-radius: 4px 0 0 4px;
+        }
+
+        .text-btn:last-child {
+            border-radius: 0 4px 4px 0;
+        }
+
+        .text-btn:hover {
+            background: var(--hover);
+        }
+
+        .text-btn.active {
+            background: var(--accent);
+            border-color: var(--accent);
+        }
+
+        /* Editor Area */
+        .editor-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2rem;
+            padding: 3rem 2rem;
+            overflow-y: auto;
+            overflow-x: hidden;
+            background: var(--bg-darker);
+        }
+
+        .page {
+            width: 8.27in; /* A4 width */
+            min-height: 11.69in; /* A4 height - grows as needed */
+            background: var(--paper-bg);
+            /* Restore a larger bottom padding so the page breaks occur higher up, matching the
+               placement of the last line ("Rip his job") in the reference PDF. */
+            padding: 1in 1in 0.75in 1.5in;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+            position: relative;
+            box-sizing: border-box;
+            background-image: repeating-linear-gradient(
+                to bottom,
+                transparent,
+                transparent 11.69in,
+                #ccc 11.69in,
+                #ccc calc(11.69in + 2px)
+            );
+        }
+
+        .page-footer {
+            position: absolute;
+            bottom: 0.5in;
+            right: 1in;
+            font-size: 12pt;
+            color: #666;
+        }
+
+        .page-container {
+            display: flex;
+            flex-direction: column;
+            gap: 2rem;
+        }
+
+        .element {
+            /* Reduce bottom margin and line height to fit more content per page.  A smaller margin and tighter line height
+               bring the page closer to industry standards (around 55 lines per page). */
+            margin-bottom: 0.55em;
+            position: relative;
+            outline: none;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            /* Use a slightly more relaxed line-height and margin to mirror Celtx's default spacing.
+               A 1.20 line height combined with a 0.55em margin better approximates the number
+               of lines on each page in the reference PDF. */
+            line-height: 1.20;
+            color: var(--text-dark);
+            display: block;
+        }
+
+        /* No spacing between character and its dialogue/parenthetical */
+        .element.character,
+        .element.parenthetical,
+        .element.dialogue {
+            margin-bottom: 0;
+        }
+
+        .element:focus {
+            background: rgba(90, 159, 212, 0.08);
+        }
+
+        .element.empty::before {
+            content: attr(data-placeholder);
+            color: #999;
+            position: absolute;
+        }
+
+        /* Screenplay Formats */
+        .scene-heading {
+            /* Scene headings are rendered on a shaded bar much like industry screenplay software.  */
+            text-transform: uppercase;
+            font-weight: bold;
+            /* A slightly darker grey helps differentiate the slug from the surrounding text. */
+            background: #dedede;
+            /* Add consistent padding above and below the text to give the bar some height */
+            padding: 0.15em 0.5em;
+            /* Reset margins so the grey bar spans the width of the text area cleanly. */
+            margin-left: 0;
+            margin-right: 0;
+        }
+
+        .action {
+            margin-left: 0;
+        }
+
+        .character {
+            margin-left: 2.2in;
+            text-transform: uppercase;
+            margin-bottom: 0;
+        }
+
+        .parenthetical {
+            margin-left: 1.6in;
+            margin-bottom: 0;
+            position: relative;
+        }
+
+        .parenthetical::before {
+            content: '(';
+            position: absolute;
+            left: -0.6em;
+        }
+
+        .parenthetical::after {
+            content: ')';
+            position: absolute;
+            right: auto;
+        }
+
+        .dialogue {
+            /* Dialogue blocks are centred on the page.  Standard screenplay formatting uses a
+               roughly 4-inch text column for dialogue on letter/A4 paper.  The page content
+               area is 5.77in wide (8.27in page width minus 1.5in left and 1in right padding).
+               To achieve approximately a 4-inch text column we set equal left and right
+               margins of about 0.9in inside the content area. */
+            margin-left: 0.9in;
+            margin-right: 0.9in;
+            margin-bottom: 0;
+        }
+
+        .transition {
+            margin-left: 4in;
+            text-transform: uppercase;
+            font-weight: bold;
+        }
+
+        /* Text Formatting */
+        .element b, .element strong {
+            font-weight: bold;
+        }
+
+        .element i, .element em {
+            font-style: italic;
+        }
+
+        .element u {
+            text-decoration: underline;
+        }
+
+        /* Bottom Stats Bar */
+        .stats-bar {
+            background: var(--toolbar-bg);
+            padding: 0.75rem 1.5rem;
+            display: flex;
+            gap: 2.5rem;
+            align-items: center;
+            border-top: 1px solid var(--border);
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+            font-size: 0.85rem;
+            color: var(--text-gray);
+        }
+
+        .stat {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        .stat-value {
+            color: var(--text-white);
+            font-weight: 500;
+        }
+
+        .timer {
+            margin-left: auto;
+        }
+
+        /* Comment Bubble */
+        .comment-indicator {
+            position: absolute;
+            left: -40px;
+            top: 0;
+            width: 30px;
+            height: 30px;
+            background: var(--accent);
+            border-radius: 50%;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+
+        .element:hover .comment-indicator {
+            display: flex;
+        }
+
+        @media print {
+            body {
+                background: white;
+            }
+            .top-toolbar, .stats-bar {
+                display: none;
+            }
+            .editor-container {
+                padding: 0;
+                background: white;
+            }
+            .page {
+                box-shadow: none;
+                margin: 0;
+                width: 100%;
+            }
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar {
+            width: 12px;
+        }
+
+        ::-webkit-scrollbar-track {
+            background: var(--bg-darker);
+        }
+
+        ::-webkit-scrollbar-thumb {
+            background: var(--border);
+            border-radius: 6px;
+        }
+
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--hover);
+        }
+    </style>
+</head>
+<body>
+    <div class="top-toolbar">
+        <button class="icon-btn" onclick="toggleComments()" title="Comments">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            </svg>
+        </button>
+
+        <div class="format-dropdown">
+            <select class="format-select" id="formatSelect" onchange="changeFormat(this.value)">
+                <option value="scene-heading">Scene Heading</option>
+                <option value="action">Action</option>
+                <option value="character">Character</option>
+                <option value="parenthetical">Parenthetical</option>
+                <option value="dialogue">Dialogue</option>
+                <option value="transition">Transition</option>
+            </select>
+        </div>
+
+        <div class="text-format-btns">
+            <button class="text-btn" onclick="formatText('bold')" title="Bold (Ctrl+B)">
+                <strong>B</strong>
+            </button>
+            <button class="text-btn" onclick="formatText('italic')" title="Italic (Ctrl+I)">
+                <em>I</em>
+            </button>
+            <button class="text-btn" onclick="formatText('underline')" title="Underline (Ctrl+U)">
+                <u>U</u>
+            </button>
+        </div>
+
+        <button onclick="importFountain()" style="margin-left: auto; background: var(--toolbar-bg); border: 1px solid var(--border);">Import Fountain</button>
+        <button onclick="clearDocument()" style="background: var(--toolbar-bg); border: 1px solid var(--border);">Clear Document</button>
+    </div>
+
+    <!-- Hidden file input for import -->
+    <input type="file" id="fountainFileInput" accept=".fountain,.txt" style="display: none;" onchange="handleFountainFile(event)">
+
+    <div class="editor-container">
+        <div class="page-container" id="pageContainer">
+            <div class="page" id="page">
+                <div class="element scene-heading" contenteditable="true" data-type="scene-heading" data-placeholder="INT. LOCATION - DAY"></div>
+                <div class="page-footer">1.</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="stats-bar">
+        <div class="stat">
+            <span id="charCount">0</span>
+            <span class="stat-value">/250</span>
+        </div>
+        <div class="stat">
+            <span class="stat-value" id="pageCount">90 Pages</span>
+        </div>
+        <div class="stat">
+            <span class="stat-value" id="wordCount">16489 Words</span>
+        </div>
+        <div class="stat timer">
+            Writing: <span class="stat-value" id="writingTime">00:00:00</span>
+        </div>
+        <div class="stat timer">
+            Thinking: <span class="stat-value" id="thinkingTime">00:00:00</span>
+        </div>
+    </div>
+
+    <script>
+        const PLACEHOLDERS = {
+            'scene-heading': 'INT. LOCATION - DAY',
+            'action': 'Action description...',
+            'character': 'CHARACTER NAME',
+            'parenthetical': 'beat',
+            'dialogue': 'Dialogue...',
+            'transition': 'CUT TO:'
+        };
+
+        let currentElement = null;
+        let writingSeconds = 0;
+        let thinkingSeconds = 0;
+        let lastKeyTime = Date.now();
+        let isWriting = false;
+        let wordCount = 0;
+
+        const pageContainer = document.getElementById('pageContainer');
+        let page = document.getElementById('page');
+        const formatSelect = document.getElementById('formatSelect');
+
+        // Timers
+        setInterval(() => {
+            const now = Date.now();
+            const timeSinceKey = now - lastKeyTime;
+
+            if (timeSinceKey < 3000) {
+                writingSeconds++;
+                isWriting = true;
+            } else {
+                if (isWriting) {
+                    thinkingSeconds++;
+                }
+            }
+
+            document.getElementById('writingTime').textContent = formatTime(writingSeconds);
+            document.getElementById('thinkingTime').textContent = formatTime(thinkingSeconds);
+        }, 1000);
+
+        function formatTime(seconds) {
+            const h = Math.floor(seconds / 3600);
+            const m = Math.floor((seconds % 3600) / 60);
+            const s = seconds % 60;
+            return `${pad(h)}:${pad(m)}:${pad(s)}`;
+        }
+
+        function pad(n) {
+            return n < 10 ? '0' + n : n;
+        }
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', () => {
+            loadScript();
+            focusFirstElement();
+            updateStats();
+        });
+
+        function focusFirstElement() {
+            const firstElement = page.querySelector('.element');
+            if (firstElement) {
+                firstElement.focus();
+                currentElement = firstElement;
+                updateFormatSelect(firstElement);
+            }
+        }
+
+        // Keyboard shortcuts
+        page.addEventListener('keydown', (e) => {
+            const element = e.target;
+            if (!element.classList.contains('element')) return;
+
+            currentElement = element;
+            lastKeyTime = Date.now();
+
+            // Text formatting shortcuts
+            if ((e.metaKey || e.ctrlKey)) {
+                if (e.key === 'b') {
+                    e.preventDefault();
+                    formatText('bold');
+                    return;
+                }
+                if (e.key === 'i') {
+                    e.preventDefault();
+                    formatText('italic');
+                    return;
+                }
+                if (e.key === 'u') {
+                    e.preventDefault();
+                    formatText('underline');
+                    return;
+                }
+                if (e.key === 's') {
+                    e.preventDefault();
+                    saveScript();
+                    return;
+                }
+            }
+
+            // Enter - create next element
+            if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                const nextType = getNextFormat(element.dataset.type);
+                createNewElement(nextType, element);
+                autoSave();
+            }
+
+            // Tab - cycle format
+            if (e.key === 'Tab' && !e.shiftKey) {
+                e.preventDefault();
+                cycleFormat(element, 1);
+                autoSave();
+            }
+
+            if (e.key === 'Tab' && e.shiftKey) {
+                e.preventDefault();
+                cycleFormat(element, -1);
+                autoSave();
+            }
+
+            // Backspace on empty element
+            if (e.key === 'Backspace' && element.textContent.trim() === '') {
+                e.preventDefault();
+                const prev = element.previousElementSibling;
+                if (prev && prev.classList.contains('element')) {
+                    element.remove();
+                    prev.focus();
+                    moveCursorToEnd(prev);
+                    currentElement = prev;
+                    updateFormatSelect(prev);
+                    autoSave();
+                }
+            }
+        });
+
+        // Update format select on focus
+        page.addEventListener('focus', (e) => {
+            if (e.target.classList.contains('element')) {
+                currentElement = e.target;
+                updateFormatSelect(e.target);
+            }
+        }, true);
+
+        // Update stats on input
+        page.addEventListener('input', (e) => {
+            const element = e.target;
+            if (!element.classList.contains('element')) return;
+
+            lastKeyTime = Date.now();
+
+            const type = element.dataset.type;
+            if (type === 'scene-heading' || type === 'character') {
+                const cursorPos = saveCursorPosition(element);
+                element.textContent = element.textContent.toUpperCase();
+                restoreCursorPosition(element, cursorPos);
+            }
+
+            if (element.textContent.trim() === '') {
+                element.classList.add('empty');
+            } else {
+                element.classList.remove('empty');
+            }
+
+            updateDialogueSpacing();
+            updateStats();
+            autoSave();
+        });
+
+        function updateDialogueSpacing() {
+            const elements = page.querySelectorAll('.element');
+            elements.forEach((el, index) => {
+                // Reset margins
+                el.style.marginBottom = '';
+                el.style.marginTop = '';
+
+                // If this is dialogue, check what comes after
+                if (el.classList.contains('dialogue')) {
+                    const nextEl = elements[index + 1];
+                    // Add a modest amount of breathing room after dialogue blocks when a new element follows.
+                    if (nextEl && !nextEl.classList.contains('parenthetical') &&
+                                  !nextEl.classList.contains('dialogue')) {
+                        el.style.marginBottom = '0.7em';
+                    }
+                }
+
+                // If this is character, check what came before
+                if (el.classList.contains('character')) {
+                    const prevEl = elements[index - 1];
+                    // Add a smaller top margin above a character cue to separate it from the previous element.
+                    if (prevEl && (prevEl.classList.contains('dialogue') ||
+                                   prevEl.classList.contains('character') ||
+                                   prevEl.classList.contains('action') ||
+                                   prevEl.classList.contains('scene-heading') ||
+                                   prevEl.classList.contains('transition'))) {
+                        el.style.marginTop = '0.7em';
+                    }
+                }
+            });
+        }
+
+        function updateStats() {
+            const elements = page.querySelectorAll('.element');
+            let totalWords = 0;
+            let totalChars = 0;
+            let lineCount = 0;
+
+            elements.forEach(el => {
+                const text = el.textContent.trim();
+                if (text) {
+                    totalWords += text.split(/\s+/).length;
+                    totalChars += text.length;
+                }
+                const lines = el.textContent.split('\n').length;
+                lineCount += Math.max(1, lines) + 1;
+            });
+
+            const pageCount = document.querySelectorAll('.page').length;
+
+            document.getElementById('charCount').textContent = totalChars;
+            document.getElementById('wordCount').textContent = totalWords + ' Words';
+            document.getElementById('pageCount').textContent = pageCount + ' Pages';
+            wordCount = totalWords;
+
+            // Check if we need to handle page overflow
+            handlePageBreaks();
+        }
+
+        let pageBreakTimeout;
+        function handlePageBreaks() {
+            // Perform dynamic page splitting to fit content within an A4 page (accounting for padding).
+            const allElements = [];
+            // Gather all current elements from existing pages
+            const existingPages = pageContainer.querySelectorAll('.page');
+            existingPages.forEach(pg => {
+                const elements = pg.querySelectorAll('.element');
+                elements.forEach(el => {
+                    allElements.push(el);
+                });
+            });
+            // Clear the page container
+            pageContainer.innerHTML = '';
+            // Create the first page
+            let currentPage = document.createElement('div');
+            currentPage.className = 'page';
+            pageContainer.appendChild(currentPage);
+            // Update the global page reference to the first page
+            page = currentPage;
+            // Define a fixed maximum content height for A4 pages (in pixels).
+            // The page has a total height of 11.69 inches.  When measuring the bottom of each
+            // element using `el.offsetTop + el.offsetHeight`, the value includes the page's top
+            // padding (1in).  We only need to account for the bottom padding (0.75in) when
+            // determining overflow.  Therefore, the usable height before starting a new page is
+            // (page height - bottom padding) * 96px.
+            const pageHeightInches = 11.69;
+            const bottomPaddingInches = 0.75;
+            // We do not subtract an extra footer offset here; allowing content to fill more of the page.
+            // The footer will still be positioned 0.5in from the bottom via CSS, but content
+            // can flow closer to it for a taller page appearance.
+            const MAX_CONTENT_HEIGHT = (pageHeightInches - bottomPaddingInches) * 96; // ≈ 1049px
+            // Append elements one by one, creating new pages when necessary
+            allElements.forEach(el => {
+                currentPage.appendChild(el);
+                const elBottom = el.offsetTop + el.offsetHeight;
+                // If this element overflows the max content height, move it to a new page
+                if (elBottom > MAX_CONTENT_HEIGHT) {
+                    currentPage.removeChild(el);
+                    // Start a new page
+                    currentPage = document.createElement('div');
+                    currentPage.className = 'page';
+                    pageContainer.appendChild(currentPage);
+                    currentPage.appendChild(el);
+                }
+            });
+            // After splitting, update footers on each page
+            const pages = pageContainer.querySelectorAll('.page');
+            const totalPages = pages.length;
+            pages.forEach((pg, index) => {
+                let footer = pg.querySelector('.page-footer');
+                if (!footer) {
+                    footer = document.createElement('div');
+                    footer.className = 'page-footer';
+                    pg.appendChild(footer);
+                }
+                footer.textContent = `Page ${index + 1}` + (totalPages > 1 ? ` of ${totalPages}` : '');
+            });
+        }
+
+        function clearDocument() {
+            if (confirm('Are you sure you want to clear the entire document? This cannot be undone.')) {
+                // Clear all pages except the first
+                pageContainer.innerHTML = `
+                    <div class="page" id="page">
+                        <div class="element scene-heading empty" contenteditable="true" data-type="scene-heading" data-placeholder="INT. LOCATION - DAY"></div>
+                    </div>
+                `;
+
+                page = document.getElementById('page');
+                localStorage.removeItem('screenplay');
+
+                // Reset stats
+                writingSeconds = 0;
+                thinkingSeconds = 0;
+                wordCount = 0;
+
+                updateStats();
+                focusFirstElement();
+            }
+        }
+
+        function getNextFormat(currentType) {
+            if (currentType === 'character') return 'dialogue';
+            if (currentType === 'parenthetical') return 'dialogue';
+            if (currentType === 'dialogue') return 'character';
+
+            const order = ['scene-heading', 'action', 'character', 'dialogue', 'action'];
+            const index = order.indexOf(currentType);
+            if (index === -1) return 'action';
+            return order[(index + 1) % order.length];
+        }
+
+        function cycleFormat(element, direction) {
+            const allFormats = ['scene-heading', 'action', 'character', 'parenthetical', 'dialogue', 'transition'];
+            let currentIndex = allFormats.indexOf(element.dataset.type);
+            if (currentIndex === -1) currentIndex = 0;
+
+            let newIndex = (currentIndex + direction + allFormats.length) % allFormats.length;
+            setElementFormat(element, allFormats[newIndex]);
+            updateFormatSelect(element);
+            updateDialogueSpacing();
+        }
+
+        function setElementFormat(element, type) {
+            const oldType = element.dataset.type;
+
+            // If changing FROM parenthetical, strip the parentheses from text
+            if (oldType === 'parenthetical' && type !== 'parenthetical') {
+                let text = element.textContent.trim();
+                if (text.startsWith('(') && text.endsWith(')')) {
+                    text = text.slice(1, -1).trim();
+                }
+                element.textContent = text;
+            }
+
+            // If changing TO parenthetical from something else, don't add parens (CSS handles it)
+            // But strip any existing parens from the text
+            if (type === 'parenthetical' && oldType !== 'parenthetical') {
+                let text = element.textContent.trim();
+                if (text.startsWith('(') && text.endsWith(')')) {
+                    text = text.slice(1, -1).trim();
+                }
+                element.textContent = text;
+            }
+
+            element.className = 'element';
+            element.classList.add(type);
+            element.dataset.type = type;
+            element.dataset.placeholder = PLACEHOLDERS[type];
+
+            if (element.textContent.trim() === '') {
+                element.classList.add('empty');
+            }
+        }
+
+        function createNewElement(type, afterElement) {
+            const newElement = document.createElement('div');
+            newElement.className = 'element empty ' + type;
+            newElement.contentEditable = 'true';
+            newElement.dataset.type = type;
+            newElement.dataset.placeholder = PLACEHOLDERS[type];
+
+            afterElement.parentNode.insertBefore(newElement, afterElement.nextSibling);
+            newElement.focus();
+            updateFormatSelect(newElement);
+            updateDialogueSpacing();
+        }
+
+        function updateFormatSelect(element) {
+            formatSelect.value = element.dataset.type;
+        }
+
+        function changeFormat(newType) {
+            if (currentElement) {
+                setElementFormat(currentElement, newType);
+                currentElement.focus();
+                updateDialogueSpacing();
+                autoSave();
+            }
+        }
+
+        function formatText(command) {
+            try {
+                // Just execute the command directly - browser handles the rest
+                document.execCommand(command, false, null);
+
+                // If current element exists, keep it focused
+                if (currentElement) {
+                    currentElement.focus();
+                }
+
+                autoSave();
+            } catch (e) {
+                console.error('Format error:', e);
+            }
+        }
+
+        function importFountain() {
+            document.getElementById('fountainFileInput').click();
+        }
+
+        function handleFountainFile(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const fountainText = e.target.result;
+                parseFountain(fountainText);
+            };
+            reader.readAsText(file);
+        }
+
+        function parseFountain(text) {
+            const lines = text.split('\n');
+            page.innerHTML = ''; // Clear existing content
+
+            // Track the type of the last non-blank element to determine dialogue context.
+            let lastType = null;
+
+            for (let i = 0; i < lines.length; i++) {
+                let line = lines[i];
+                const trimmed = line.trim();
+
+                // When encountering a blank line, reset lastType so the next line isn't treated as dialogue.
+                if (trimmed === '') {
+                    lastType = null;
+                    continue;
+                }
+
+                let elementType = 'action';
+                let content = line;
+
+                // Scene Heading: Starts with INT, EXT, INT./EXT, INT/EXT, or I/E.  Asterisks and leading
+                // punctuation (e.g. .**INT. ...) are used as markers in some Fountain files to denote
+                // headings and should be stripped out.  Clean the candidate line before testing.
+                const slugCandidate = trimmed.replace(/^[\.\*]+/, '');
+                if (/^(INT|EXT|INT\.\/EXT|INT\/EXT|I\/E)[\.\/\s]/i.test(slugCandidate)) {
+                    elementType = 'scene-heading';
+                    // Remove asterisks anywhere in the line
+                    let cleaned = slugCandidate.replace(/\*/g, '');
+                    // Strip any non-ASCII characters (e.g. corrupted separators like \u0080) from heading
+                    cleaned = cleaned.replace(/[^\x00-\x7F]/g, '');
+                    content = cleaned.trim();
+                }
+                // Character: ALL CAPS line (but not a scene heading or transition). Character names can include
+                // punctuation like parentheses or periods (e.g., "AUDITOR (O.S.)"). We treat a line as a character
+                // if it is entirely uppercase, has non-zero length, does not end with 'TO:' (a transition), and
+                // is not a scene heading. Previously we restricted characters to only A–Z and spaces, which
+                // incorrectly classified names with punctuation (like (O.S.)) as dialogue.
+                else if (trimmed === trimmed.toUpperCase() &&
+                         trimmed.length > 0 &&
+                         !trimmed.endsWith('TO:') &&
+                         !/^(INT|EXT|INT\.\/EXT|INT\/EXT|I\/E)[\.\s]/i.test(trimmed)) {
+                    // Potential character: uppercase line that is not a scene heading or transition.
+                    // Distinguish between character names (e.g., "LIAM", "AUDITOR (O.S.)") and all-caps action lines (e.g., "CLICK – ON SCREEN – BODYCAM FOOTAGE – FULL FRAME").
+                    // If the line contains parentheses, treat it as a character name. Otherwise, count words and hyphen/dash usage.
+                    const hasParentheses = /\(/.test(trimmed) && /\)/.test(trimmed);
+                    const words = trimmed.split(/\s+/);
+                    const hasDash = /[-–—]/.test(trimmed);
+                    if (hasParentheses || (!hasDash && words.length <= 4)) {
+                        // Likely a character name
+                        elementType = 'character';
+                        content = trimmed;
+                    } else {
+                        // Treat as action
+                        elementType = 'action';
+                        content = line;
+                    }
+                }
+                // Parenthetical: Wrapped in parentheses
+                else if (trimmed.startsWith('(') && trimmed.endsWith(')')) {
+                    elementType = 'parenthetical';
+                    // Strip the parentheses - CSS will add them back
+                    content = trimmed.slice(1, -1);
+                }
+                // Transition: ALL CAPS ending with TO:
+                else if (trimmed === trimmed.toUpperCase() && trimmed.endsWith('TO:')) {
+                    elementType = 'transition';
+                    content = trimmed;
+                }
+                // Dialogue or action following a character/parenthetical/dialogue: determine based on indentation.
+                else if (lastType && (lastType === 'character' || lastType === 'parenthetical' || lastType === 'dialogue')) {
+                    // If the original line begins with indentation (e.g., 2+ spaces or a tab), treat as dialogue; otherwise treat as action.
+                    const indentMatch = line.match(/^\s+/);
+                    const hasIndent = indentMatch && indentMatch[0].length >= 2; // consider 2+ spaces or tab as indentation
+                    if (hasIndent) {
+                        elementType = 'dialogue';
+                        content = trimmed;
+                    } else {
+                        elementType = 'action';
+                        content = trimmed;
+                    }
+                }
+
+                // Create the element
+                const element = document.createElement('div');
+                element.className = 'element ' + elementType;
+                element.contentEditable = 'true';
+                element.dataset.type = elementType;
+                element.dataset.placeholder = PLACEHOLDERS[elementType];
+                element.textContent = content;
+
+                if (content.trim() === '') {
+                    element.classList.add('empty');
+                }
+
+                page.appendChild(element);
+
+                // Update lastType for the next iteration
+                lastType = elementType;
+            }
+
+            updateDialogueSpacing();
+            updateStats();
+            autoSave();
+
+            // Clear the file input so the same file can be imported again
+            document.getElementById('fountainFileInput').value = '';
+
+            alert('Fountain script imported successfully!');
+        }
+
+        function toggleComments() {
+            alert('Comments feature coming soon!');
+        }
+
+        function saveCursorPosition(element) {
+            const selection = window.getSelection();
+            if (selection.rangeCount > 0) {
+                const range = selection.getRangeAt(0);
+                return range.startOffset;
+            }
+            return 0;
+        }
+
+        function restoreCursorPosition(element, position) {
+            const selection = window.getSelection();
+            const range = document.createRange();
+            const textNode = element.firstChild || element;
+
+            try {
+                range.setStart(textNode, Math.min(position, textNode.length || 0));
+                range.collapse(true);
+                selection.removeAllRanges();
+                selection.addRange(range);
+            } catch (e) {
+                element.focus();
+            }
+        }
+
+        function moveCursorToEnd(element) {
+            const selection = window.getSelection();
+            const range = document.createRange();
+            range.selectNodeContents(element);
+            range.collapse(false);
+            selection.removeAllRanges();
+            selection.addRange(range);
+        }
+
+        // Save/Load
+        function saveScript() {
+            const elements = page.querySelectorAll('.element');
+            const script = Array.from(elements).map(el => ({
+                type: el.dataset.type,
+                html: el.innerHTML
+            }));
+
+            const data = {
+                script,
+                stats: {
+                    writingSeconds,
+                    thinkingSeconds,
+                    wordCount
+                }
+            };
+
+            localStorage.setItem('screenplay', JSON.stringify(data));
+            alert('Script saved!');
+        }
+
+        let autoSaveTimeout;
+        function autoSave() {
+            clearTimeout(autoSaveTimeout);
+            autoSaveTimeout = setTimeout(() => {
+                const elements = page.querySelectorAll('.element');
+                const script = Array.from(elements).map(el => ({
+                    type: el.dataset.type,
+                    html: el.innerHTML
+                }));
+
+                const data = {
+                    script,
+                    stats: {
+                        writingSeconds,
+                        thinkingSeconds,
+                        wordCount
+                    }
+                };
+
+                localStorage.setItem('screenplay', JSON.stringify(data));
+            }, 2000);
+        }
+
+        function loadScript() {
+            const saved = localStorage.getItem('screenplay');
+            if (!saved) return;
+
+            try {
+                const data = JSON.parse(saved);
+                page.innerHTML = '';
+
+                // Handle both old format (array) and new format (object with script property)
+                const script = Array.isArray(data) ? data : data.script;
+
+                if (!script) return;
+
+                script.forEach(item => {
+                    const element = document.createElement('div');
+                    element.className = 'element ' + item.type;
+                    element.contentEditable = 'true';
+                    element.dataset.type = item.type;
+                    element.dataset.placeholder = PLACEHOLDERS[item.type];
+
+                    // Use html if available (new format), otherwise use text (old format)
+                    if (item.html) {
+                        element.innerHTML = item.html;
+                    } else {
+                        element.textContent = item.text || '';
+                    }
+
+                    if (element.textContent.trim() === '') {
+                        element.classList.add('empty');
+                    }
+
+                    page.appendChild(element);
+                });
+
+                // Load stats if available
+                if (data.stats) {
+                    writingSeconds = data.stats.writingSeconds || 0;
+                    thinkingSeconds = data.stats.thinkingSeconds || 0;
+                    wordCount = data.stats.wordCount || 0;
+                }
+
+                updateStats();
+                updateDialogueSpacing();
+            } catch (e) {
+                console.error('Failed to load script:', e);
+            }
+        }
+    </script>
+</body>
+</html>
